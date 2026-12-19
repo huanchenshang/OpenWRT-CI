@@ -143,11 +143,17 @@ jobs:
         with:
           path: |
             ./wrt/.ccache
+            ./wrt/dl
+            ./wrt/build_dir/host*
+            ./wrt/build_dir/toolchain-*
             ./wrt/staging_dir/host*
             ./wrt/staging_dir/tool*
-          key: ${{ env.WRT_ARCH }}-${{ hashFiles('**/repo_flag') }}-${{ env.WRT_DATE }}
+            ./wrt/staging_dir/target-*
+          # 不把时间放进 key：让不同 Runner 复用同一源码/配置的缓存。
+          # 配置或脚本变化时自动换缓存，避免复用不兼容产物。
+          key: ${{ env.WRT_ARCH }}-${{ hashFiles('**/repo_flag', 'Config/**', 'Scripts/**') }}
           restore-keys: |
-            ${{ env.WRT_ARCH }}-${{ hashFiles('**/repo_flag') }}-
+            ${{ env.WRT_ARCH }}-
 
       - name: Refresh the cache
         run: |
@@ -180,7 +186,9 @@ jobs:
 
           $GITHUB_WORKSPACE/Scripts/Settings.sh
 
-          make defconfig -j$(nproc) && make clean -j$(nproc)
+          # 不执行 make clean：保留缓存和当前工作树中的构建产物，减少云 Runner 上的重复编译。
+          # 更换目标平台、分支或遇到疑似脏缓存问题时，再手动恢复 clean。
+          make defconfig -j$(nproc)
 
       - name: Download Packages
         if: env.WRT_TEST != 'true'
@@ -195,16 +203,13 @@ jobs:
           cd ./wrt/
 
           make -j$(nproc) || make -j$(nproc) V=s
-      - name: Delete Old Cache
+      - name: Cache Status
         run: |
-          # 获取缓存列表并删除
-          gh cache list --key ${{ env.WRT_ARCH }}-${{ hashFiles('**/repo_flag') }}- --json key --jq '.[] | .key' | while read -r key; do
-            gh cache delete "$key"
-          done
-          # 输出缓存状态
+          # 不删除旧缓存：缓存应跨 Runner 复用，删除会让下一次重新编译。
           echo "========cache status========"
-          echo "ccache: $(du -sh ./wrt/.ccache | cut -f 1)"
-          echo "staging: $(du -sh ./wrt/staging_dir | cut -f 1)"
+          echo "ccache: $(du -sh ./wrt/.ccache 2>/dev/null | cut -f 1)"
+          echo "build host/toolchain: $(du -sh ./wrt/build_dir/host* ./wrt/build_dir/toolchain-* 2>/dev/null | tail -n 1 | cut -f 1)"
+          echo "staging: $(du -sh ./wrt/staging_dir 2>/dev/null | cut -f 1)"
 
       - name: Machine Information
         run: |
@@ -239,7 +244,7 @@ jobs:
 
             find ./bin/targets/ -type f -exec mv -f {} ./upload/ \;
 
-            make clean -j$(nproc)
+            # 保留构建产物，供下一次云编译缓存复用。
           fi
 
       - name: Release Firmware
