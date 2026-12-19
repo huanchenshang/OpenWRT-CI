@@ -1,8 +1,8 @@
 name: Cache-Clean
 
 on:
-  schedule:
-    - cron: 0 20 * * 0
+  # 不再定时清空全部缓存：缓存是跨 Runner 复用、加速编译的关键。
+  # 需要清理时手动触发本工作流。
   workflow_dispatch:
 
 permissions: write-all
