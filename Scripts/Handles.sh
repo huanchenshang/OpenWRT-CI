@@ -126,18 +126,21 @@ else
     echo "vlmcsd.po文件没有找到"
 fi
 
-#更换argon源
-#argon_url="https://github.com/huanchenshang/luci-theme-argon.git"
-#dst_theme_path="../feeds/luci/themes/luci-theme-argon"
-#tmp_dir=$(mktemp -d)
-#
-#    git clone --depth 1 "$argon_url" "$tmp_dir"
-#
-#    rm -rf "$dst_theme_path"
-#    rm -rf "$tmp_dir/.git"
-#    mv "$tmp_dir" "$dst_theme_path"
-#
-#    echo "luci-theme-argon 更新完成"
+#更换argon源为 jerrykuku 上游最新版（feed 自带的 3.2.0 有浅色主题激活菜单黑字/黑图标 bug，v3.2.1 已修）
+argon_url="https://github.com/jerrykuku/luci-theme-argon.git"
+dst_theme_path="../feeds/luci/themes/luci-theme-argon"
+tmp_dir=$(mktemp -d)
+
+if git clone --depth=1 --single-branch --branch master "$argon_url" "$tmp_dir"; then
+    rm -rf "$tmp_dir/.git"
+    rm -rf "$dst_theme_path"
+    mv "$tmp_dir" "$dst_theme_path"
+    echo "luci-theme-argon 更新完成"
+else
+    rm -rf "$tmp_dir"
+    echo "警告：luci-theme-argon 克隆失败，保留 feed 原版"
+fi
+
 
 #修改argon背景图片
 #theme_path="$GITHUB_WORKSPACE/wrt/feeds/luci/themes/luci-theme-argon/htdocs/luci-static/argon/img"
