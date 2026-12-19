@@ -85,20 +85,10 @@ fi
 
 function set_nss_driver() {
   cat >> $1 <<EOF
-#NSS驱动相关
-CONFIG_PACKAGE_kmod-qca-nss-dp=y
-CONFIG_PACKAGE_kmod-qca-nss-drv=y
-CONFIG_PACKAGE_kmod-qca-nss-drv-bridge-mgr=y
-CONFIG_PACKAGE_kmod-qca-nss-drv-vlan=y
-CONFIG_PACKAGE_kmod-qca-nss-drv-igs=y
-#CONFIG_PACKAGE_kmod-qca-nss-drv-map-t=y
-CONFIG_PACKAGE_kmod-qca-nss-drv-pppoe=y
-CONFIG_PACKAGE_kmod-qca-nss-drv-pptp=y
-CONFIG_PACKAGE_kmod-qca-nss-drv-qdisc=y
-CONFIG_PACKAGE_kmod-qca-nss-ecm=y
-CONFIG_PACKAGE_kmod-qca-nss-macsec=y
-CONFIG_PACKAGE_kmod-qca-nss-drv-l2tpv2=y
-CONFIG_PACKAGE_kmod-qca-nss-drv-lag-mgr=y
+#NSS驱动相关（上游已改为 in-tree 的 package/qca-nss：nss-firmware + kmod-nss-wifi-drv，
+#旧的 kmod-qca-nss-drv/ecm/dp 等包已不存在，选旧包名会被 defconfig 静默丢弃）
+CONFIG_PACKAGE_nss-firmware-ipq60xx=y
+CONFIG_PACKAGE_kmod-nss-wifi-drv=y
 EOF
 }
 function kernel_version() {
