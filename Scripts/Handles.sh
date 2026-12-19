@@ -10,32 +10,10 @@
 #	echo "argon主题参数设置成功!"
 #fi
 
-#修改qca-nss-drv启动顺序
-NSS_DRV="../feeds/nss_packages/qca-nss-drv/files/qca-nss-drv.init"
-if [ -f "$NSS_DRV" ]; then
-
-	sed -i 's/START=.*/START=85/g' $NSS_DRV
-
-	echo "qca-nss-drv已被修复!"
-fi
-
-#修改qca-nss-pbuf启动顺序
-NSS_PBUF="./kernel/mac80211/files/qca-nss-pbuf.init"
-if [ -f "$NSS_PBUF" ]; then
-
-	sed -i 's/START=.*/START=86/g' $NSS_PBUF
-
-	echo "qca-nss-pbuf已被修复!"
-fi
-
-#修复TailScale配置文件冲突
-TS_FILE=$(find ../feeds/packages/ -maxdepth 3 -type f -wholename "*/tailscale/Makefile")
-if [ -f "$TS_FILE" ]; then
-
-	sed -i '/\/files/d' $TS_FILE
-
-	echo "tailscale已被修复!"
-fi
+#NSS 启动顺序：
+#上游已改为 in-tree 的 package/qca-nss/nss-wifi-drv（/etc/init.d/nss-wifi，START=19），
+#旧的 feeds/nss_packages/qca-nss-drv 与 kernel/mac80211/files/qca-nss-pbuf.init 均已不存在，
+#无需再改 START 顺序。
 
 #修复Rust编译失败
 RUST_FILE=$(find ../feeds/packages/ -maxdepth 3 -type f -wholename "*/rust/Makefile")
@@ -175,27 +153,16 @@ fi
 #fi
 
 #修改automount自动加载和修复ntfs硬盘显示中文
-# 注意: 上游 fstools-2026.10.18 已重构 handle_mount(改用 mount_opts_get/exec_mount),
-# 老 0100/0200 patch 按行号打必然 FAILED,改用与版本无关的 sed 直接改源码
+# 注意: 上游 fstools 已改为 git 源码(构建时才下载到 build_dir)，package/system/fstools 下没有 block.c，
+# 旧的在 package 目录里 sed block.c 的逻辑根本找不到文件。改为在 Handles.sh 阶段把补丁放进 patches/，
+# 由 fstools 构建时自动应用（补丁基于 2026-11-28 的 block.c，上下文匹配，行号偏移也能打上）。
 fstools_path="$GITHUB_WORKSPACE/wrt/package/system/fstools/patches"
-BLOCK_C="$GITHUB_WORKSPACE/wrt/package/system/fstools/block.c"
-if [ -f "$BLOCK_C" ]; then
-    # 删除会打失败的老补丁,避免 block.c.rej 导致编译中断
-    rm -f "$fstools_path/0100-automount.patch" "$fstools_path/0200-ntfs3-with-utf8.patch"
-    # 自动挂载: enabled '0'->'1', anon_mount '0'->'1' (用单引号避免转义坑)
-    sed -i 's/enabled\\t'"'0'"'/enabled\\t'"'1'"'/g' "$BLOCK_C"
-    sed -i 's/anon_mount\\t'"'0'"'/anon_mount\\t'"'1'"'/g' "$BLOCK_C"
-    # ntfs/fat 默认 utf8: 保留老0200补丁的本意(仅fat/ntfs才给iocharset,避免污染ext4/btrfs)
-    # 老补丁: if (strstr(fstype,"fat")||strstr(fstype,"ntfs")) _data="iocharset=utf8..."; mount(...: _data)
-    # 新block.c仍有 handle_mount(source,target,fstype,m) + mount(...(m && m->options) ? m->options : ""),直接把""换成条件式即可,行号无关
-    if grep -q '(m && m->options) ? m->options : ""' "$BLOCK_C"; then
-        sed -i 's/(m && m->options) ? m->options : ""/(m \&\& m->options) ? m->options : ((strstr(fstype, "fat") || strstr(fstype, "ntfs")) ? "iocharset=utf8,uid=65534,gid=65534" : "")/g' "$BLOCK_C"
-        echo "fstools block.c 已用sed修复(automount+ntfs utf8,仅fat/ntfs生效)!"
-    else
-        echo "警告: block.c 未找到 mount 默认 options 行,跳过ntfs utf8 sed"
-    fi
+FSTOOLS_PATCH="$GITHUB_WORKSPACE/files/fstools-automount-utf8.patch"
+if [ -d "$fstools_path" ] && [ -f "$FSTOOLS_PATCH" ]; then
+    cp -f "$FSTOOLS_PATCH" "$fstools_path/100-automount-utf8.patch"
+    echo "fstools 补丁已放入 patches/ (automount + fat/ntfs utf8)"
 else
-    echo "错误：未找到 $BLOCK_C,跳过fstools sed修复"
+    echo "警告：未找到 $fstools_path 或 $FSTOOLS_PATCH，跳过 fstools 补丁"
 fi
 
 #添加定时清理内存
