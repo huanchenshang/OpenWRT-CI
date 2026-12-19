@@ -1,0 +1,29 @@
+--- a/block.c
++++ b/block.c
+@@ -951,7 +951,7 @@
+ 		printf("\toption\tuuid\t'%s'\n", pr->uuid);
+ 	else
+ 		printf("\toption\tdevice\t'%s'\n", pr->dev);
+-	printf("\toption\tenabled\t'0'\n\n");
++	printf("\toption\tenabled\t'1'\n\n");
+ 
+ 	return 0;
+ }
+@@ -1285,7 +1285,7 @@
+ 
+ 	for (i = 0; i < count; i++) {
+ 		err = mount(source, target, filesystems[i], m ? m->flags : 0,
+-			    (m && m->options) ? m->options : "");
++			    (m && m->options) ? m->options : ((strstr(fstype, "fat") || strstr(fstype, "ntfs")) ? "iocharset=utf8,uid=65534,gid=65534" : ""));
+ 		if (!err || errno != ENODEV)
+ 			break;
+ 	}
+@@ -2289,7 +2289,7 @@
+ 	cache_load(0);
+ 	printf("config 'global'\n");
+ 	printf("\toption\tanon_swap\t'0'\n");
+-	printf("\toption\tanon_mount\t'0'\n");
++	printf("\toption\tanon_mount\t'1'\n");
+ 	printf("\toption\tauto_swap\t'1'\n");
+ 	printf("\toption\tauto_mount\t'1'\n");
+ 	printf("\toption\tdelay_root\t'5'\n");
