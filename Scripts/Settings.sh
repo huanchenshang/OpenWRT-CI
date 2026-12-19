@@ -8,8 +8,18 @@ sed -i "s/luci-theme-bootstrap/luci-theme-$WRT_THEME/g" $(find ./feeds/luci/coll
 sed -i "s/192\.168\.[0-9]*\.[0-9]*/$WRT_IP/g" $(find ./feeds/luci/modules/luci-mod-system/ -type f -name "flash.js")
 #添加编译日期标识
 sed -i "s/(\(luciversion || ''\))/(\1) + (' \/ $WRT_MARK-$WRT_DATE')/g" $(find ./feeds/luci/modules/luci-mod-status/ -type f -name "10_system.js")
+#把 files/etc 下的自定义配置/首次启动脚本安装进镜像（之前没有任何脚本引用它们，属于漏装）
+if [ -d "$GITHUB_WORKSPACE/files/etc" ]; then
+	cp -r "$GITHUB_WORKSPACE/files/etc/." ./package/base-files/files/etc/
+fi
 #添加wifi参数
-WIFI_SH=$(find ./target/linux/{mediatek/filogic,qualcommax}/base-files/etc/uci-defaults/ -type f -name "*set-wireless.sh" 2>/dev/null)
+#说明：上游 VIKINGYFY/immortalwrt 已改版 wifi-scripts：
+#  - 新版 mac80211.uc 会调用 /usr/share/hostap/wifi-detect.uc 探测 phy 并填充 board.json 的 wlan 段，
+#    还会读取 /etc/config/router-tool 的 defaults(wireless) 作为默认 SSID/密码预设；
+#  - 新版 netifd/wireless/mac80211.sh 对纯 AP 的 radio 会校验 country 是否生效，
+#    自管理的 ath11k 不认 iw reg set CN，写死 country='CN' 会卡 REGULATORY_COUNTRY_PENDING。
+#所以不要再拿旧版 files/mac80211.uc 覆盖上游文件，改为写入 router-tool 预设。
+WIFI_SH=$(find ./target/linux/{mediatek/filogic,qualcommax}/base-files/etc/uci-defaults/ -type f -name "*set-wireless.sh" -print -quit 2>/dev/null)
 if [ -f "$WIFI_SH" ]; then
 	#修改WIFI名称
 	sed -i "s/BASE_SSID='.*'/BASE_SSID='$WRT_SSID'/g" $WIFI_SH
@@ -85,5 +95,33 @@ if [ -f "$dhcp_file" ]; then
 fi
 
 #亚瑟修复USB2.0日志报错问题
-wget -qO - https://github.com/davidtall/immortalwrt/commit/ce39feb4.patch | patch -p1
-cat ./target/linux/qualcommax/dts/ipq6000-re-ss-01.dts
+#上游 DTS 已变化，davidtall 的补丁只能靠 fuzz 2 打上；加幂等判断 + 失败兜底直接追加节点
+DTS_RS01="./target/linux/qualcommax/dts/ipq6000-re-ss-01.dts"
+if [ -f "$DTS_RS01" ] && ! grep -q '&qusb_phy_0' "$DTS_RS01"; then
+	wget -qO - https://github.com/davidtall/immortalwrt/commit/ce39feb4.patch | patch -p1 --forward || {
+		rm -f "$DTS_RS01.rej"
+		cat >> "$DTS_RS01" <<'EOF'
+
+&qusb_phy_0 {
+	status = "okay";
+};
+
+&ssphy_0 {
+	status = "okay";
+};
+
+&usb3 {
+	status = "okay";
+};
+
+&qusb_phy_1 {
+	status = "disabled";
+};
+
+&usb2 {
+	status = "disabled";
+};
+EOF
+	}
+fi
+cat "$DTS_RS01"
